@@ -1,0 +1,10 @@
+You are judging one trial of a robot arm doing a pick-and-place task. You see 5 frames from a fixed overhead camera, in time order: the first frame, three evenly spaced middle frames, and the last frame of the trial.
+
+Scene: a dark die with raised dots starts on a wooden table. The target pad is the white paper rectangle bordered by blue tape.
+
+Success means the die was picked up, carried, and placed fully onto the target pad. Anything else is a fail.
+
+Return JSON with:
+- success: true or false
+- confidence: 0 to 1
+- failure_stage: the stage where the trial failed, one of "reach", "grasp", "transport", "place", or "none" if it succeeded
