@@ -3,7 +3,8 @@ import csv, json
 from math import sqrt
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-NAMES = {"google/gemini-4-argon": "Gemini 4 Argon", "x-ai/grok-4.7": "Grok 4.7", "anthropic/claude-opus-5.6": "Claude Opus 5.6", "openai/gpt-6.3-astra": "GPT-6.3 Astra"}
+NAMES = {"openai/gpt-6.3-astra": "GPT-6.3 Astra", "deepseek/deepseek-v4.1-flash-1214": "DeepSeek V4.1 Flash", "google/gemini-4-argon": "Gemini 4 Argon",
+         "anthropic/claude-opus-5.6": "Claude Opus 5.6", "moonshotai/kimi-k3.1-pro": "Kimi K3.1 Pro", "x-ai/grok-4.7": "Grok 4.7"}
 L = {r["trial"]: r for r in csv.DictReader(open(HERE / "manual_labels.csv"))}
 
 
@@ -41,7 +42,7 @@ if __name__ == "__main__":
         print(f"\n### {title}\n\n| Model | False-pass rate | False-fail rate | Agreement |\n|---|---|---|---|")
         for m, n in NAMES.items():
             F, W, fp, ff = stats(R[m])
-            print(f"| {n} | {rate(len(fp), len(F))} | {rate(len(ff), len(W))} | {rate(len(F) + len(W) - len(fp) - len(ff), len(F) + len(W))} |")
+            print(f"| {n} | {rate(len(fp), len(F))} | {rate(len(ff), len(W)) if W else 'not run'} | {rate(len(F) + len(W) - len(fp) - len(ff), len(F) + len(W)) if W else 'not run'} |")
     print("\n### Failed trials passed, by stage (v1 -> v2)\n\n| Model | Grasp | Place |\n|---|---|---|")
     for m, n in NAMES.items():
         cell = lambda R, s: "{}/{}".format(*(len([t for t in x if L[t]["failure_stage"] == s]) for x in (stats(R[m])[2], stats(R[m])[0])))

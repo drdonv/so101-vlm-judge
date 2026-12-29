@@ -10,6 +10,7 @@ and is never printed.
 import base64
 import csv
 import json
+import os
 import sys
 import threading
 import time
@@ -24,7 +25,15 @@ MODELS = {  # id -> (max output tokens, worst-case USD for one call at that limi
     "anthropic/claude-opus-5.6": (1200, 0.040),
     "google/gemini-4-argon": (1200, 0.050),
     "x-ai/grok-4.7": (2500, 0.025),
+    "deepseek/deepseek-v4.1-flash-1214": (2500, 0.005),
+    "moonshotai/kimi-k3.1-pro": (2500, 0.045),
 }
+PIN = {  # open-weight models have many hosts with different compression, so each uses one fixed host
+    "deepseek/deepseek-v4.1-flash-1214": "deepinfra",
+    "moonshotai/kimi-k3.1-pro": "moonshotai",
+}
+if os.environ.get("ONLY"):  # run a single model
+    MODELS = {m: v for m, v in MODELS.items() if m == os.environ["ONLY"]}
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -39,7 +48,7 @@ rubric_path, out, cap = Path(sys.argv[1]), HERE / sys.argv[2], float(sys.argv[3]
 rubric = rubric_path.read_text()
 n_frames, folder = 5, "frames"
 if len(sys.argv) > 4:
-    n_frames, folder = int(sys.argv[4]), f"frames{sys.argv[4]}"
+    n_frames, folder = int(sys.argv[4]), "frames" if sys.argv[4] == "5" else f"frames{sys.argv[4]}"
     for old, new in (("You see 5 frames", f"You see {n_frames} frames"), ("three evenly spaced middle frames", f"{n_frames - 2} evenly spaced middle frames")):
         assert rubric.count(old) == 1, old
         rubric = rubric.replace(old, new)
@@ -66,7 +75,7 @@ def ask(model, trial):
         "max_tokens": MODELS[model][0],
         "reasoning": {"effort": "low"},
         "response_format": {"type": "json_schema", "json_schema": {"name": "verdict", "strict": True, "schema": SCHEMA}},
-        "provider": {"require_parameters": True},
+        "provider": {"require_parameters": True} | ({"only": [PIN[model]]} if model in PIN else {}),
         "usage": {"include": True},
     }
     rec = {"trial": trial, "session": r["session"], "episode": r["episode"], "requested": model, "rubric": rubric_path.stem}
@@ -100,7 +109,7 @@ def job(task):
                 reserved -= worst
             time.sleep(5 * (attempt + 1))
             continue
-        if rec.get("error", "").startswith("HTTP 402"):  # account out of credit: stop everything, nothing was billed
+        if rec.get("error", "").startswith(("HTTP 402", "HTTP 403")):  # account or key out of credit: stop everything, nothing was billed
             with lock:
                 reserved -= worst
                 if cap:
@@ -115,7 +124,7 @@ def job(task):
             spent += rec["cost"]
             with open(out, "a") as f:
                 f.write(json.dumps(rec) + "\n")
-        if "answer" in rec:
+        if "answer" in rec or rec.get("error", "")[:8] in ("HTTP 400", "HTTP 401", "HTTP 403", "HTTP 404"):
             return
         time.sleep(3 * 2**attempt)
     if "in_flight_budget_exhausted" in rec.get("error", ""):
